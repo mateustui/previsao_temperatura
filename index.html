@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Previsão de Temperatura</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f4f6;
+      margin: 0;
+      padding: 30px;
+    }
+
+    .card {
+      background: white;
+      max-width: 1100px;
+      margin: auto;
+      padding: 25px;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+      text-align: center;
+    }
+
+    h1 {
+      color: #222;
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      margin-top: 35px;
+      color: #333;
+    }
+
+    .valor {
+      font-size: 38px;
+      font-weight: bold;
+      color: #d62828;
+      margin: 20px 0;
+    }
+
+    .info {
+      font-size: 18px;
+      margin: 8px 0;
+    }
+
+    .controles {
+      margin-top: 20px;
+      margin-bottom: 10px;
+    }
+
+    button {
+      background: #0077b6;
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+      margin: 8px;
+    }
+
+    button:hover {
+      background: #023e8a;
+    }
+
+    input {
+      padding: 10px;
+      font-size: 16px;
+      width: 80px;
+      text-align: center;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+
+    .erro {
+      color: red;
+      margin-top: 20px;
+      font-weight: bold;
+    }
+
+    .sucesso {
+      color: green;
+      margin-top: 10px;
+      font-weight: bold;
+    }
+
+    .grafico-container {
+      margin-top: 30px;
+    }
+
+    .tabela-container {
+      margin-top: 30px;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+      font-size: 15px;
+      background: white;
+    }
+
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid #ddd;
+      text-align: center;
+    }
+
+    th {
+      background: #0077b6;
+      color: white;
+      position: sticky;
+      top: 0;
+    }
+
+    tr:hover {
+      background: #f1f1f1;
+    }
+
+    .status-comparado {
+      color: green;
+      font-weight: bold;
+    }
+
+    .status-aguardando {
+      color: orange;
+      font-weight: bold;
+    }
+
+    .erro-baixo {
+      color: green;
+      font-weight: bold;
+    }
+
+    .erro-medio {
+      color: orange;
+      font-weight: bold;
+    }
+
+    .erro-alto {
+      color: red;
+      font-weight: bold;
+    }
+
+    .resumo {
+      display: flex;
+      justify-content: center;
+      gap: 15px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+
+    .resumo-card {
+      background: #f8fafc;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      padding: 15px;
+      min-width: 180px;
+    }
+
+    .resumo-card strong {
+      display: block;
+      font-size: 20px;
+      margin-top: 5px;
+      color: #222;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="card">
+    <h1>Previsão de Temperatura com LSTM</h1>
+
+    <!--<div class="controles">
+      <label>Quantidade de amostras:</label>
+      <input type="number" id="quantidade" value="60" min="60">
+
+      <button onclick="atualizarTudo()">Atualizar agora</button>
+    </div>-->
+
+    <div class="valor">
+        <span class="label-temperatura">Temperatura prevista:</span>
+        <span id="temperaturaPrevista">-- °C</span>
+    </div>
+
+
+    <div class="info" id="tempResistor">Temperatura resistor real: --</div>
+    <div class="info" id="tempAmbiente">Temperatura ambiente: --</div>
+    <div class="info" id="pwm">PWM atual: --</div>
+    <div class="info" id="amostra">Amostra: --</div>
+    
+    
+    
+
+    <div class="erro" id="erro"></div>
+    <div class="sucesso" id="mensagem"></div>
+
+    <div class="grafico-container">
+      <h2>Temperatura real x temperatura prevista</h2>
+      <canvas id="graficoTemperatura"></canvas>
+    </div>
+
+    <div class="tabela-container">
+      <h2>Tabela de comparação das previsões futuras</h2>
+
+      <div class="resumo">
+        <div class="resumo-card">
+          Comparações
+          <strong id="totalComparacoes">--</strong>
+        </div>
+
+        <div class="resumo-card">
+          Erro médio absoluto
+          <strong id="erroMedio">--</strong>
+        </div>
+
+        <div class="resumo-card">
+          Menor erro
+          <strong id="menorErro">--</strong>
+        </div>
+
+        <div class="resumo-card">
+          Maior erro
+          <strong id="maiorErro">--</strong>
+        </div>
+      </div>
+
+      <table id="tabelaComparacao">
+        <thead>
+          <tr>
+            <th>Amostra origem</th>
+            <th>Amostra prevista</th>
+            <th>Passo</th>
+            <th>Temperatura prevista</th>
+            <th>Temperatura real</th>
+            <th>Erro</th>
+            <th>Erro absoluto</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td colspan="8">Aguardando dados...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+
+  <script>
+    //const API_BASE = "http://127.0.0.1:5000";
+    const API_BASE = "https://coyness-devious-awoke.ngrok-free.dev";
+    const QUANTIDADE_AMOSTRAS = 60; 
+    const labels = [];
+    const dadosTemperaturaReal = [];
+    const dadosTemperaturaPrevista = [];
+
+    let previsoesPendentes = [];
+    let comparacoesRealizadas = [];
+    let ultimaAmostraProcessadaParaPrevisaoFutura = null;
+    let ultimaAmostraRealRecebida = null;
+
+    const ctx = document.getElementById("graficoTemperatura").getContext("2d");
+
+    const graficoTemperatura = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: "Temperatura real",
+            data: dadosTemperaturaReal,
+            borderWidth: 2,
+            tension: 0.3
+          },
+          {
+            label: "Temperatura prevista",
+            data: dadosTemperaturaPrevista,
+            borderWidth: 2,
+            tension: 0.3
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        animation: false,
+        plugins: {
+          legend: {
+            display: true,
+            position: "top"
+          },
+          tooltip: {
+            callbacks: {
+              label: function(context) {
+                return context.dataset.label + ": " + context.parsed.y + " °C";
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            title: {
+              display: true,
+              text: "Amostras"
+            }
+          },
+          y: {
+            title: {
+              display: true,
+              text: "Temperatura (°C)"
+            }
+          }
+        }
+      }
+    });
+
+
+    function limparMensagens() {
+      document.getElementById("erro").innerText = "";
+      document.getElementById("mensagem").innerText = "";
+    }
+
+    function verificarReinicioTransmissor(amostraAtual) {
+        if (
+            ultimaAmostraRealRecebida !== null &&
+            amostraAtual < ultimaAmostraRealRecebida
+        ) {
+            console.log("Reinício detectado. Limpando histórico do frontend.");
+
+            previsoesPendentes = [];
+            comparacoesRealizadas = [];
+            ultimaAmostraProcessadaParaPrevisaoFutura = null;
+
+            labels.length = 0;
+            dadosTemperaturaReal.length = 0;
+            dadosTemperaturaPrevista.length = 0;
+
+            graficoTemperatura.update();
+
+            atualizarTabelaComparacaoFrontend();
+
+            document.getElementById("mensagem").innerText =
+            "Reinício do transmissor detectado. Histórico local reiniciado.";
+        }
+
+        ultimaAmostraRealRecebida = amostraAtual;
+    }
+
+
+
+    async function chamarAPI(url) {
+      const resposta = await fetch(url, {
+        method: "GET",
+        headers: {
+          "ngrok-skip-browser-warning": "true",
+          "Accept": "application/json"
+        }
+      });
+
+      const texto = await resposta.text();
+
+      let dados;
+
+      try {
+        dados = JSON.parse(texto);
+      } catch (erro) {
+        throw new Error(
+          "A API respondeu, mas não retornou JSON. Resposta recebida: " +
+          texto.substring(0, 150)
+        );
+      }
+
+      if (!resposta.ok) {
+        throw new Error(dados.erro || "Erro na API: " + resposta.status);
+      }
+
+      return dados;
+    }
+
+
+    async function buscarPrevisaoAtual() {
+      const quantidade = QUANTIDADE_AMOSTRAS;
+
+      const dados = await chamarAPI(`${API_BASE}/prever?quantidade=${quantidade}`);
+
+      const temperaturaPrevista = Number(dados.temperatura_prevista);
+      const temperaturaReal = Number(dados.temperatura_resistor_atual);
+      const amostra = Number(dados.ultima_amostra);
+      
+      verificarReinicioTransmissor(amostra);
+
+      document.getElementById("temperaturaPrevista").innerText =
+        temperaturaPrevista.toFixed(2) + " °C";
+
+      document.getElementById("amostra").innerText =
+        "Amostra: " + amostra;
+
+      document.getElementById("pwm").innerText =
+        "PWM atual: " + dados.pwm_atual;
+
+      document.getElementById("tempAmbiente").innerText =
+        "Temperatura ambiente: " + Number(dados.temperatura_ambiente_atual).toFixed(2) + " °C";
+
+      document.getElementById("tempResistor").innerText =
+        "Temperatura resistor real: " + temperaturaReal.toFixed(2) + " °C";
+
+      adicionarDadosNoGrafico(amostra, temperaturaReal, temperaturaPrevista);
+
+      compararComAmostraReal(amostra, temperaturaReal);
+
+      atualizarTabelaComparacaoFrontend();
+    }
+
+
+    function adicionarDadosNoGrafico(amostra, temperaturaReal, temperaturaPrevista) {
+      const ultimaLabel = labels[labels.length - 1];
+
+      if (ultimaLabel === amostra) {
+        dadosTemperaturaReal[dadosTemperaturaReal.length - 1] = temperaturaReal;
+        dadosTemperaturaPrevista[dadosTemperaturaPrevista.length - 1] = temperaturaPrevista;
+      } else {
+        labels.push(amostra);
+        dadosTemperaturaReal.push(temperaturaReal);
+        dadosTemperaturaPrevista.push(temperaturaPrevista);
+      }
+
+      const limitePontos = 5000;
+
+      if (labels.length > limitePontos) {
+        labels.shift();
+        dadosTemperaturaReal.shift();
+        dadosTemperaturaPrevista.shift();
+      }
+
+      graficoTemperatura.update();
+    }
+
+
+    async function buscarPrevisoesFuturasFrontend() {
+        const quantidade = QUANTIDADE_AMOSTRAS;
+
+        const dados = await chamarAPI(
+            `${API_BASE}/prever_futuro?quantidade=${quantidade}&passos=5`
+        );
+
+        const ultimaAmostra = Number(dados.ultima_amostra);
+
+        if (!Number.isFinite(ultimaAmostra)) {
+            throw new Error("A rota /prever_futuro não retornou ultima_amostra válida.");
+        }
+
+        if (ultimaAmostraProcessadaParaPrevisaoFutura === ultimaAmostra) {
+            return;
+        }
+
+        ultimaAmostraProcessadaParaPrevisaoFutura = ultimaAmostra;
+
+        dados.previsoes.forEach((previsao) => {
+            const passo = Number(previsao.passo);
+
+            if (!Number.isFinite(passo)) {
+            return;
+            }
+
+            const amostraOrigem = ultimaAmostra;
+            const amostraPrevista = ultimaAmostra + passo;
+
+            const jaExistePendente = previsoesPendentes.some(item =>
+            item.amostra_origem === amostraOrigem &&
+            item.amostra_prevista === amostraPrevista
+            );
+
+            const jaExisteComparada = comparacoesRealizadas.some(item =>
+            item.amostra_origem === amostraOrigem &&
+            item.amostra_prevista === amostraPrevista
+            );
+
+            if (!jaExistePendente && !jaExisteComparada) {
+            previsoesPendentes.push({
+                amostra_origem: amostraOrigem,
+                amostra_prevista: amostraPrevista,
+                passo: passo,
+                temperatura_prevista: Number(previsao.temperatura_prevista),
+                temperatura_real: null,
+                erro: null,
+                erro_absoluto: null,
+                status: "Aguardando"
+            });
+            }
+        });
+
+        limitarHistoricoFrontend();
+
+        atualizarTabelaComparacaoFrontend();
+        }
+
+
+    function compararComAmostraReal(amostraReal, temperaturaReal) {
+      previsoesPendentes.forEach((previsao) => {
+        if (
+          previsao.amostra_prevista === amostraReal &&
+          previsao.status === "Aguardando"
+        ) {
+          const erro = temperaturaReal - previsao.temperatura_prevista;
+          const erroAbsoluto = Math.abs(erro);
+
+          previsao.temperatura_real = temperaturaReal;
+          previsao.erro = erro;
+          previsao.erro_absoluto = erroAbsoluto;
+          previsao.status = "Comparado";
+
+          comparacoesRealizadas.push({ ...previsao });
+        }
+      });
+
+      previsoesPendentes = previsoesPendentes.filter(item =>
+        item.status === "Aguardando"
+      );
+
+      limitarHistoricoFrontend();
+    }
+
+
+    function limitarHistoricoFrontend() {
+      const limiteComparacoes = 100;
+      const limitePendentes = 100;
+
+      if (comparacoesRealizadas.length > limiteComparacoes) {
+        comparacoesRealizadas = comparacoesRealizadas.slice(-limiteComparacoes);
+      }
+
+      if (previsoesPendentes.length > limitePendentes) {
+        previsoesPendentes = previsoesPendentes.slice(-limitePendentes);
+      }
+    }
+
+
+    function atualizarResumoTabela(dados) {
+      const comparados = dados.filter(item =>
+        item.erro_absoluto !== null &&
+        item.erro_absoluto !== undefined
+      );
+
+      if (comparados.length === 0) {
+        document.getElementById("totalComparacoes").innerText = "0";
+        document.getElementById("erroMedio").innerText = "--";
+        document.getElementById("menorErro").innerText = "--";
+        document.getElementById("maiorErro").innerText = "--";
+        return;
+      }
+
+      const errosAbs = comparados.map(item => Number(item.erro_absoluto));
+      const soma = errosAbs.reduce((acc, valor) => acc + valor, 0);
+      const media = soma / errosAbs.length;
+      const menor = Math.min(...errosAbs);
+      const maior = Math.max(...errosAbs);
+
+      document.getElementById("totalComparacoes").innerText = comparados.length;
+      document.getElementById("erroMedio").innerText = media.toFixed(2) + " °C";
+      document.getElementById("menorErro").innerText = menor.toFixed(2) + " °C";
+      document.getElementById("maiorErro").innerText = maior.toFixed(2) + " °C";
+    }
+
+
+    function classeDoErro(erroAbsoluto) {
+      if (erroAbsoluto === null || erroAbsoluto === undefined) {
+        return "";
+      }
+
+      const erro = Number(erroAbsoluto);
+
+      if (erro <= 1) {
+        return "erro-baixo";
+      }
+
+      if (erro <= 3) {
+        return "erro-medio";
+      }
+
+      return "erro-alto";
+    }
+
+
+    function atualizarTabelaComparacaoFrontend() {
+      const tbody = document.querySelector("#tabelaComparacao tbody");
+
+      tbody.innerHTML = "";
+
+      const todos = [
+        ...comparacoesRealizadas,
+        ...previsoesPendentes
+      ].sort((a, b) => {
+        if (a.amostra_prevista !== b.amostra_prevista) {
+          return a.amostra_prevista - b.amostra_prevista;
+        }
+
+        return a.passo - b.passo;
+      });
+
+      if (todos.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8">Nenhuma previsão futura gerada ainda.</td>
+          </tr>
+        `;
+
+        atualizarResumoTabela([]);
+        return;
+      }
+
+      const ultimos = todos.slice(-40).reverse();
+
+      ultimos.forEach((item) => {
+        const linha = document.createElement("tr");
+
+        const temperaturaPrevista =
+          item.temperatura_prevista !== null &&
+          item.temperatura_prevista !== undefined
+            ? Number(item.temperatura_prevista).toFixed(2) + " °C"
+            : "--";
+
+        const temperaturaReal =
+          item.temperatura_real !== null &&
+          item.temperatura_real !== undefined
+            ? Number(item.temperatura_real).toFixed(2) + " °C"
+            : "Aguardando";
+
+        const erro =
+          item.erro !== null &&
+          item.erro !== undefined
+            ? Number(item.erro).toFixed(2) + " °C"
+            : "--";
+
+        const erroAbsoluto =
+          item.erro_absoluto !== null &&
+          item.erro_absoluto !== undefined
+            ? Number(item.erro_absoluto).toFixed(2) + " °C"
+            : "--";
+
+        const classeStatus =
+          item.status === "Comparado"
+            ? "status-comparado"
+            : "status-aguardando";
+
+        const classeErro = classeDoErro(item.erro_absoluto);
+
+        linha.innerHTML = `
+          <td>${item.amostra_origem ?? "--"}</td>
+          <td>${item.amostra_prevista ?? "--"}</td>
+          <td>+${item.passo ?? "--"}</td>
+          <td>${temperaturaPrevista}</td>
+          <td>${temperaturaReal}</td>
+          <td class="${classeErro}">${erro}</td>
+          <td class="${classeErro}">${erroAbsoluto}</td>
+          <td class="${classeStatus}">${item.status}</td>
+        `;
+
+        tbody.appendChild(linha);
+      });
+
+      atualizarResumoTabela(todos);
+    }
+
+
+    async function atualizarTudo() {
+      limparMensagens();
+
+      try {
+        await buscarPrevisaoAtual();
+
+        await buscarPrevisoesFuturasFrontend();
+
+        atualizarTabelaComparacaoFrontend();
+
+        //document.getElementById("mensagem").innerText =
+        //  "Dados atualizados com sucesso.";
+
+      } catch (erro) {
+        document.getElementById("erro").innerText = erro.message;
+      }
+    }
+
+
+    atualizarTudo();
+
+    setInterval(() => {
+      atualizarTudo();
+    }, 1000);
+  </script>
+
+</body>
+</html>
